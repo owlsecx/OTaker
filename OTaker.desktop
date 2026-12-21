@@ -1,0 +1,14 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OTaker
+GenericName=Visual Recon Mapper
+Comment=Authorized visual reconnaissance: subdomain screenshots, ASN, Wayback, HTML reports
+Exec=x-terminal-emulator -e bash -c "sudo /usr/bin/OTaker; echo; read -n1 -r -p 'Press any key to close...'"
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=ORecon;
+Keywords=OTaker;owlsec;recon;screenshot;subdomain;
+StartupNotify=true
