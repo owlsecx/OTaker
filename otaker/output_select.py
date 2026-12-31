@@ -32,7 +32,7 @@ def ask_output_path(session_default: str) -> str:
     nfo(f"Default output directory: {c(session_default, C.CYAN)}")
     custom = ask("Custom output path (leave blank for default)", "")
     if custom:
-        path = os.path.abspath(custom)
+        path = os.path.abspath(os.path.expanduser(custom))
     else:
         path = os.path.abspath(session_default)
     return path

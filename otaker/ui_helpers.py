@@ -75,15 +75,13 @@ def ask(prompt: str, default: str = "") -> str:
     except EOFError:
         INPUT_CLOSED = True
         return default
-    except KeyboardInterrupt:
-        return default
     return val if val else default
 
 def ask_choice(prompt: str, choices: List[str], default: str = "") -> str:
     opts = "/".join(choices)
     while True:
         val = ask(f"{prompt} ({opts})", default).lower()
-        if val in choices:
+        if val in choices or INPUT_CLOSED:
             return val
         err(f"Choose one of: {opts}")
 

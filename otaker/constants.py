@@ -14,7 +14,7 @@ except Exception:
 # ═══════════════════════════════════════════════════════════════════
 
 APP_NAME             = "Otaker"
-VERSION              = "v1.0"
+VERSION              = "2.0.0"
 DEVELOPER            = "khaled.s.haddad"
 WEBSITE              = "owlsec.org"
 
@@ -26,20 +26,11 @@ SCROLL_WAIT          = 0.8
 MAX_WORKERS_HARD     = 16
 MAX_PAGE_HEIGHT      = 15000
 MAX_PAGE_WIDTH       = 3840
+VISUAL_THRESHOLD     = 5.0      # percent of a page that must differ
 
-CHROMIUM_PATHS = [
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/snap/bin/chromium",
-]
-CHROMEDRIVER_PATHS = [
-    "/usr/bin/chromedriver",
-    "/usr/local/bin/chromedriver",
-    "/snap/bin/chromedriver",
-]
-
+MAX_BODY             = 512 * 1024
+BROWSERS = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
+            "/snap/bin/chromium", "/opt/google/chrome/chrome"]
 UA = (
     "Mozilla/5.0 (X11; Linux x86_64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "

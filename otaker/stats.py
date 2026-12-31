@@ -23,6 +23,10 @@ class ScanStats:
             if status:
                 self.by_status[status] = self.by_status.get(status, 0) + 1
 
+    def count_status(self, status: int) -> None:
+        with self._lock:
+            self.by_status[status] = self.by_status.get(status, 0) + 1
+
     def record_fail(self) -> None:
         with self._lock:
             self.failed += 1

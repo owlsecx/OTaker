@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "otaker"
-version = "1.0"
-description = "Subdomain asset visualizer for authorised reconnaissance — captures full-page headless-Chromium screenshots and enriches each asset with ASN data, Wayback history and CVE hints, with HTML, JSON and CSV reports"
+version = "2.0.0"
+description = "Subdomain asset visualizer for authorised reconnaissance — captures full-page headless-Chromium screenshots and enriches each asset with ASN data, Wayback history, compares two scans, with HTML, JSON and CSV reports"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "GPL-3.0-only" }
@@ -21,6 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "requests",
+    "Pillow",
 ]
 
 [project.urls]

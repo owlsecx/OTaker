@@ -1,31 +1,25 @@
-
-
-#!/usr/bin/env python3
-# ╔══════════════════════════════════════════════════════════════════╗
-# ║   Tool      : Otaker — Subdomain Asset Visualizer               ║
-# ║   Category  : ORecon / Visual Intelligence                      ║
-# ║   Purpose   : Screenshots · HTML Report · ASN · Wayback · CVE  ║
-# ║   Developer : khaled.s.haddad                                   ║
-# ║   Website   : owlsec.org                                        ║
-# ║   Version   : v1.0                                              ║
-# ║   Year      : 2026                                              ║
-# ╚══════════════════════════════════════════════════════════════════╝
-
 from __future__ import annotations
 import argparse
+import atexit
+import base64
 
 import os
 import sys
 import csv
+import fcntl
+import html
 import json
 import time
+import re
+import select
+import shutil
 import signal
 import socket
 import hashlib
 import ipaddress
 import warnings
 import threading
-import subprocess
+import tempfile
 import textwrap
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed

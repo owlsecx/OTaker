@@ -1,8 +1,8 @@
 
 
 from __future__ import annotations
-from .deps import Any, Dict, List, Optional, Tuple, datetime, hashlib, ipaddress, requests, socket, time, urlparse
-from .constants import HTTP_TIMEOUT, MAX_PAGE_HEIGHT, MAX_PAGE_WIDTH, SCROLL_WAIT, UA
+from .deps import Any, Dict, List, Optional, Tuple, hashlib, ipaddress, re, requests, socket, threading, time, urlparse
+from .constants import HTTP_TIMEOUT, MAX_BODY, UA, VERSION
 
 # ═══════════════════════════════════════════════════════════════════
 #   UTILITY FUNCTIONS
@@ -41,71 +41,68 @@ def resolve_ip(host: str) -> Tuple[Optional[str], Optional[str]]:
         pass
     return ipv4, ipv6
 
-def asn_lookup(ip: str) -> Optional[Dict[str, Any]]:
+_cache: Dict[Tuple[str, str], Any] = {}
+_cache_lock = threading.Lock()
+
+
+def _once(kind: str, key: str, work) -> Any:
+    """Several addresses belong to one host or network: ask only once."""
+    with _cache_lock:
+        lock = _cache.setdefault((kind, key), threading.Lock())
+    if isinstance(lock, type(_cache_lock)):
+        with lock:
+            if _cache[kind, key] is lock:
+                _cache[kind, key] = work(key)
+    return _cache[kind, key]
+
+
+def _service_json(url: str, params: Dict[str, str]) -> Any:
+    """JSON answer of a public service, None when there is none."""
     try:
-        r = requests.get(
-            f"https://api.bgpview.io/ip/{ip}",
-            timeout=HTTP_TIMEOUT, verify=False,
-            headers={"User-Agent": UA},
-        )
-        if r.status_code != 200:
-            return None
-        data = r.json()
-        pfx  = data.get("data", {}).get("prefixes", [])
-        if not pfx:
-            return None
-        first   = pfx[0]
-        asn_obj = first.get("asn", {})
-        country = data.get("data", {}).get("rir_allocation", {}).get("country_code", "")
-        return {
-            "asn":     asn_obj.get("asn"),
-            "name":    asn_obj.get("name"),
-            "desc":    asn_obj.get("description"),
-            "country": country,
-        }
-    except Exception:
+        r = requests.get(url, params=params, timeout=HTTP_TIMEOUT, headers={"User-Agent": f"OTaker/{VERSION}"})
+        return r.json() if r.status_code == 200 else None
+    except (requests.RequestException, ValueError):
         return None
+
+
+def _ask_asn(ip: str) -> Optional[Dict[str, Any]]:
+    base = "https://stat.ripe.net/data/"
+    try:
+        info = (_service_json(base + "network-info/data.json", {"resource": ip}) or {})["data"]
+        number = str(info["asns"][0])
+        asn: Dict[str, Any] = {"asn": int(number), "name": "", "desc": "", "country": "", "prefix": info.get("prefix")}
+        holder = str(((_service_json(base + "as-overview/data.json", {"resource": "AS" + number}) or {})
+                      .get("data") or {}).get("holder") or "")
+        asn["name"], _, asn["desc"] = holder.partition(" - ")
+        place = ((_service_json(base + "maxmind-geo-lite/data.json", {"resource": ip}) or {}).get("data") or {})
+        asn["country"] = place["located_resources"][0]["locations"][0]["country"]
+        return asn
+    except (KeyError, IndexError, TypeError, ValueError):
+        return locals().get("asn")
+
+
+def asn_lookup(ip: str) -> Optional[Dict[str, Any]]:
+    """Network of an address, from RIPEstat."""
+    return _once("asn", ip, _ask_asn)
+
+
+def _ask_wayback(host: str) -> Optional[Dict[str, str]]:
+    def moment(limit: str) -> str:
+        data = _service_json("https://web.archive.org/cdx/search/cdx",
+                             {"url": host, "output": "json", "fl": "timestamp", "limit": limit})
+        try:
+            stamp = data[1][0]
+            return f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}"
+        except (TypeError, IndexError, KeyError):
+            return ""
+    first = moment("1")
+    return {"first_seen": first, "last_seen": moment("-1")} if first else None
+
 
 def wayback_check(host: str) -> Optional[Dict[str, str]]:
-    """Query Wayback CDX API for first and last snapshot."""
-    try:
-        url = (
-            f"https://web.archive.org/cdx/search/cdx"
-            f"?url={host}&output=json&fl=timestamp,statuscode"
-            f"&limit=1&fastLatest=true"
-        )
-        r = requests.get(url, timeout=8, verify=False, headers={"User-Agent": UA})
-        if r.status_code != 200:
-            return None
-        data = r.json()
-        if not data or len(data) < 2:
-            return None
-        first = data[1]
+    """First and last snapshot in the Wayback Machine."""
+    return _once("wayback", host, _ask_wayback)
 
-        url_last = (
-            f"https://web.archive.org/cdx/search/cdx"
-            f"?url={host}&output=json&fl=timestamp,statuscode"
-            f"&limit=1&from=20000101&to=99991231"
-        )
-        rl = requests.get(url_last, timeout=8, verify=False, headers={"User-Agent": UA})
-        last_ts = ""
-        if rl.status_code == 200:
-            dl = rl.json()
-            if dl and len(dl) >= 2:
-                last_ts = dl[-1][0] if isinstance(dl[-1], list) else ""
-
-        def fmt_ts(ts: str) -> str:
-            try:
-                return datetime.strptime(ts[:8], "%Y%m%d").strftime("%Y-%m-%d")
-            except Exception:
-                return ts
-
-        return {
-            "first_seen": fmt_ts(first[0]) if first else "",
-            "last_seen":  fmt_ts(last_ts)  if last_ts else "",
-        }
-    except Exception:
-        return None
 
 def detect_tech(headers: Dict, html_body: str) -> List[str]:
     """Basic technology fingerprinting from headers and HTML."""
@@ -123,119 +120,86 @@ def detect_tech(headers: Dict, html_body: str) -> List[str]:
 
     if "cf-ray" in h:
         techs.append("Cloudflare")
-    if "x-amz-request-id" in h or "aws" in server.lower():
+    if "x-amz-request-id" in h or "x-amz-cf-id" in h or "awselb" in server.lower():
         techs.append("AWS")
     if "x-azure-" in " ".join(h.keys()):
         techs.append("Azure")
     if "x-goog-" in " ".join(h.keys()):
         techs.append("GCP")
 
-    # CMS detection
+    # Traces that the software itself leaves; its bare name in a text is none
+    cookies = h.get("set-cookie", "").lower()
+    generator = " ".join(re.findall(r"<meta[^>]+generator[^>]*>", body))
     cms_sigs = {
-        "WordPress":  ["/wp-content/", "/wp-includes/", "wp-json"],
-        "Drupal":     ["drupal", "/sites/default/files/", "drupal.js"],
-        "Joomla":     ["/components/com_", "joomla", "/media/jui/"],
-        "Laravel":    ["laravel_session", "laravel"],
-        "Django":     ["csrfmiddlewaretoken", "django"],
-        "Rails":      ["x-powered-by: phusion passenger", "_rails_"],
-        "Magento":    ["magento", "mage-cache"],
-        "Shopify":    ["shopify", "cdn.shopify.com"],
-        "Ghost":      ["ghost-access", "ghost.io"],
-        "Wix":        ["wix.com", "_wix_browser_sess"],
-        "Squarespace":["squarespace.com", "static.squarespace"],
+        "WordPress":  ["/wp-content/", "/wp-includes/", "/wp-json/"],
+        "Drupal":     ["/sites/default/files/", "drupal-settings-json", "drupal.js"],
+        "Joomla":     ["/components/com_", "/media/jui/", "/media/system/js/"],
+        "Django":     ["csrfmiddlewaretoken"],
+        "Magento":    ["mage-cache", "/static/version", "mage/cookies"],
+        "Shopify":    ["cdn.shopify.com", "shopify.theme"],
+        "Ghost":      ["/ghost/api/", "ghost-search"],
+        "Wix":        ["static.wixstatic.com", "static.parastorage.com"],
+        "Squarespace":["static1.squarespace.com", "squarespace_context"],
     }
     for cms, sigs in cms_sigs.items():
-        if any(s in body for s in sigs):
+        if any(s in body for s in sigs) or cms.lower() in generator:
             techs.append(f"CMS:{cms}")
+    if "laravel_session" in cookies:
+        techs.append("CMS:Laravel")
+    if "phusion passenger" in (server + xpow).lower() or "_rails" in cookies:
+        techs.append("CMS:Rails")
 
-    # WAF detection
-    waf_sigs = {
-        "Sucuri":       "x-sucuri-id",
-        "Incapsula":    "x-iinfo",
-        "F5 BigIP":     "bigipserver",
-        "Akamai":       "x-akamai-transformed",
-        "ModSecurity":  "mod_security",
-        "Imperva":      "x-cdn: imperva",
-    }
-    for waf, sig in waf_sigs.items():
-        if sig in " ".join(h.keys()).lower() or sig in body:
+    # WAF / CDN traces in the headers
+    for waf, found in (
+        ("Sucuri",      "x-sucuri-id" in h or "sucuri" in server.lower()),
+        ("Imperva",     "x-iinfo" in h or "imperva" in h.get("x-cdn", "").lower() or "incap_ses" in cookies),
+        ("F5 BigIP",    "bigipserver" in cookies),
+        ("Akamai",      "x-akamai-transformed" in h or "akamaighost" in server.lower()),
+        ("ModSecurity", "mod_security" in server.lower()),
+    ):
+        if found:
             techs.append(f"WAF:{waf}")
 
     return list(dict.fromkeys(techs))  # dedup preserving order
 
 def http_probe(url: str) -> Dict[str, Any]:
+    """What the web server says. The certificate is not checked: a host with a
+    bad one belongs in the report all the same."""
     try:
-        r = requests.get(
-            url,
-            headers={"User-Agent": UA},
-            timeout=HTTP_TIMEOUT,
-            allow_redirects=True,
-            verify=False,
-            stream=False,
-        )
-        body = ""
-        try:
-            ct = r.headers.get("Content-Type", "")
-            if "text" in ct or "html" in ct:
-                body = r.text[:8000]
-        except Exception:
-            pass
+        with requests.get(url, headers={"User-Agent": UA}, timeout=HTTP_TIMEOUT,
+                          allow_redirects=True, verify=False, stream=True) as r:
+            body = ""
+            if re.search("text|html", r.headers.get("Content-Type", ""), re.IGNORECASE):
+                data, end = b"", time.monotonic() + HTTP_TIMEOUT
+                for chunk in r.iter_content(65536):
+                    data += chunk
+                    if len(data) >= MAX_BODY or time.monotonic() > end:
+                        break
+                body = data.decode(r.encoding or "utf-8", errors="replace")
+            return {
+                "ok":           True,
+                "status":       r.status_code,
+                "final_url":    r.url,
+                "server":       r.headers.get("Server"),
+                "content_type": r.headers.get("Content-Type"),
+                "x_powered_by": r.headers.get("X-Powered-By"),
+                "content_length": r.headers.get("Content-Length"),
+                "set_cookie":   bool(r.headers.get("Set-Cookie")),
+                "hsts":         bool(r.headers.get("Strict-Transport-Security")),
+                "csp":          bool(r.headers.get("Content-Security-Policy")),
+                "redirect_chain": [resp.url for resp in r.history],
+                "techs":        detect_tech(dict(r.headers), body),
+            }
+    except (requests.RequestException, UnicodeError, LookupError, ValueError):
+        return {"ok": False, "status": None}
 
-        techs = detect_tech(dict(r.headers), body)
 
-        return {
-            "ok":           True,
-            "status":       r.status_code,
-            "final_url":    r.url,
-            "server":       r.headers.get("Server"),
-            "content_type": r.headers.get("Content-Type"),
-            "x_powered_by": r.headers.get("X-Powered-By"),
-            "content_length": r.headers.get("Content-Length"),
-            "set_cookie":   bool(r.headers.get("Set-Cookie")),
-            "hsts":         bool(r.headers.get("Strict-Transport-Security")),
-            "csp":          bool(r.headers.get("Content-Security-Policy")),
-            "redirect_chain": [resp.url for resp in r.history],
-            "techs":        techs,
-            "body_snippet": body[:300],
-        }
-    except requests.exceptions.SSLError:
-        return {"ok": False, "status": None, "ssl_error": True,
-                "final_url": None, "server": None, "content_type": None,
-                "x_powered_by": None, "content_length": None,
-                "set_cookie": False, "hsts": False, "csp": False,
-                "redirect_chain": [], "techs": [], "body_snippet": ""}
-    except Exception:
-        return {"ok": False, "status": None, "ssl_error": False,
-                "final_url": None, "server": None, "content_type": None,
-                "x_powered_by": None, "content_length": None,
-                "set_cookie": False, "hsts": False, "csp": False,
-                "redirect_chain": [], "techs": [], "body_snippet": ""}
-
-def fullpage_prepare(driver) -> None:
-    try:
-        h = driver.execute_script(
-            "return Math.max(document.body.scrollHeight,"
-            "document.documentElement.scrollHeight);"
-        )
-        w = driver.execute_script(
-            "return Math.max(document.body.scrollWidth,"
-            "document.documentElement.scrollWidth);"
-        )
-        h = min(max(int(h) if isinstance(h, (int, float)) else 2000, 600), MAX_PAGE_HEIGHT)
-        w = min(max(int(w) if isinstance(w, (int, float)) else 1920, 800), MAX_PAGE_WIDTH)
-        driver.set_window_size(w, h)
-        driver.execute_script("window.scrollTo(0, document.body.scrollHeight);")
-        time.sleep(SCROLL_WAIT)
-        driver.execute_script("window.scrollTo(0, 0);")
-        time.sleep(0.2)
-    except Exception:
-        pass
-
-def overlay_image(png_path: str, overlay_lines: List[str]) -> None:
+def overlay_image(png_path: str, overlay_lines: List[str]) -> int:
+    """Put the information above the picture; returns the height of the bar."""
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
-        return
+        return 0
     try:
         img   = Image.open(png_path).convert("RGBA")
         w, h  = img.size
@@ -254,7 +218,7 @@ def overlay_image(png_path: str, overlay_lines: List[str]) -> None:
             try:
                 font = ImageFont.truetype(fpath, 15)
                 break
-            except Exception:
+            except OSError:
                 continue
         if font is None:
             font = ImageFont.load_default()
@@ -273,5 +237,6 @@ def overlay_image(png_path: str, overlay_lines: List[str]) -> None:
         out.paste(overlay, (0, 0), overlay)
         out.paste(img,     (0, bar_h))
         out.convert("RGB").save(png_path, optimize=True)
-    except Exception:
-        pass
+        return bar_h
+    except (OSError, ValueError):
+        return 0

@@ -3,7 +3,8 @@
 from __future__ import annotations
 from .deps import os, time
 from .banner import banner
-from .constants import APP_NAME, DEFAULT_WORKERS, DEVELOPER, MAX_WORKERS_HARD, VERSION, WEBSITE
+from .constants import APP_NAME, DEFAULT_WORKERS, DEVELOPER, MAX_WORKERS_HARD, VERSION, VISUAL_THRESHOLD, WEBSITE
+from .compare import run_comparison
 from .output_select import ask_output_format, ask_output_path
 from .scan import enterprise_scan
 from .ui import C, c
@@ -21,7 +22,7 @@ def module_scan() -> None:
     print()
 
     # Input file
-    path = ask("Subdomain file path")
+    path = os.path.expanduser(ask("Subdomain file path"))
     if not path:
         err("No path entered.")
         return
@@ -58,6 +59,19 @@ def module_scan() -> None:
 
     enterprise_scan(path, workers=workers, output_format=output_format, outdir_override=outdir)
 
+
+def module_compare() -> None:
+    clear()
+    banner()
+    print_header("Compare Two Scans")
+    nfo("Enter the folders of two scans that were saved with the format json or all.")
+    old, new = (os.path.expanduser(ask(f"{name} scan folder")) for name in ("Older", "Newer"))
+    outdir = ask("Folder for the report (leave blank for default)")
+    try:
+        run_comparison(old, new, outdir or None, VISUAL_THRESHOLD)
+    except (ValueError, OSError) as e:
+        err(str(e))
+
 def module_developer() -> None:
     clear()
     banner()
@@ -73,11 +87,11 @@ def module_developer() -> None:
 
     section("Enterprise Features")
     features = [
-        "Multi-threaded architecture — isolated driver per worker",
+        "Multi-threaded architecture — isolated browser per worker",
         "Full-page headless Chromium screenshots",
         "Metadata overlay bar on PNG outputs (Pillow)",
         "IPv4 + IPv6 DNS resolution",
-        "ASN lookup + country via BGPView API",
+        "ASN lookup + country via RIPEstat",
         "Wayback Machine history — first/last seen dates",
         "Technology fingerprinting — headers + HTML analysis",
         "CMS detection — WordPress, Drupal, Joomla, Laravel, etc.",
@@ -87,6 +101,7 @@ def module_developer() -> None:
         "Interactive HTML visual report — filter + sort",
         "JSON export for pipeline integration",
         "CSV export for spreadsheet analysis",
+        "Comparison of two scans — also of what the pages look like",
         "User-selectable output format (html/json/csv/all)",
         "User-selectable output path",
         "Partial save on Ctrl+C interrupt",
@@ -110,9 +125,8 @@ def module_developer() -> None:
     section("System Requirements")
     reqs = [
         ("Python",      "3.8+"),
-        ("Chromium",    "sudo apt install chromium chromium-driver"),
-        ("pip packages","requests pillow selenium"),
-        ("Optional",    "pip install builtwith"),
+        ("Browser",     "Chromium or Google Chrome"),
+        ("pip packages","requests pillow"),
     ]
     for k, v in reqs:
         row(k, v)

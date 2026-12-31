@@ -7,10 +7,10 @@ from .deps import Dict, List, csv, json, os
 #   JSON EXPORT
 # ═══════════════════════════════════════════════════════════════════
 
-def export_json(outdir: str, results: List[Dict], meta: Dict) -> str:
+def export_json(outdir: str, results: List[Dict], meta: Dict, dead: List[str]) -> str:
     out_path = os.path.join(outdir, "results.json")
     with open(out_path, "w", encoding="utf-8") as f:
-        json.dump({"meta": meta, "results": results}, f, indent=2, ensure_ascii=False)
+        json.dump({"meta": meta, "results": results, "unreachable": dead}, f, indent=2, ensure_ascii=False)
     return out_path
 
 # ═══════════════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ def export_csv(outdir: str, results: List[Dict], meta: Dict) -> str:
         for r in results:
             asn = r.get("asn") or {}
             wb  = r.get("wayback") or {}
-            writer.writerow({
+            row = {
                 "host":           r.get("host", ""),
                 "input_url":      r.get("input_url", ""),
                 "final_url":      r.get("final_url", ""),
@@ -57,5 +57,8 @@ def export_csv(outdir: str, results: List[Dict], meta: Dict) -> str:
                 "has_cookie":     r.get("has_cookie", ""),
                 "screenshot_ok":  r.get("screenshot_ok", ""),
                 "time":           r.get("time", ""),
-            })
+            }
+            # a spreadsheet must not run a page title as a formula
+            writer.writerow({k: "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
+                             for k, v in row.items()})
     return out_path

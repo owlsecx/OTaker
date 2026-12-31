@@ -1,7 +1,7 @@
 
 
 from __future__ import annotations
-from .deps import Any, Dict, List, os
+from .deps import Any, Dict, List, html, os
 from .constants import VERSION
 
 # ═══════════════════════════════════════════════════════════════════
@@ -16,10 +16,7 @@ def build_html_report(
     report_path = os.path.join(outdir, "report.html")
 
     def esc(s: Any) -> str:
-        if s is None: return ""
-        return (str(s)
-                .replace("&", "&amp;").replace("<", "&lt;")
-                .replace(">", "&gt;").replace('"', "&quot;"))
+        return "" if s is None else html.escape(str(s))
 
     results_sorted = sorted(
         results,
@@ -39,12 +36,12 @@ def build_html_report(
         asn_str = ""
         if r.get("asn") and r["asn"].get("asn"):
             asn_str = (f"AS{r['asn']['asn']} — {esc(r['asn'].get('name',''))}"
-                       f" [{esc(r['asn'].get('country',''))}]")
+                       f" [{esc(r['asn'].get('country') or '?')}]")
 
         wb_str = ""
         if r.get("wayback"):
             wb = r["wayback"]
-            wb_str = f"{wb.get('first_seen','')} → {wb.get('last_seen','')}"
+            wb_str = esc(f"{wb.get('first_seen','')} → {wb.get('last_seen','')}")
 
         techs    = r.get("techs") or []
         tech_str = " &nbsp;·&nbsp; ".join(esc(t) for t in techs[:6])
@@ -107,7 +104,7 @@ def build_html_report(
         for s, cnt in sorted(counts.items())
     )
 
-    html = f"""<!doctype html>
+    page = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
@@ -174,12 +171,13 @@ header{{position:sticky;top:0;z-index:100;background:rgba(4,10,16,.95);backdrop-
     <button class="tbtn" onclick="filterStatus('2', this)">2xx</button>
     <button class="tbtn" onclick="filterStatus('3', this)">3xx</button>
     <button class="tbtn" onclick="filterStatus('4', this)">4xx</button>
+    <button class="tbtn" onclick="filterStatus('5', this)">5xx</button>
     <button class="tbtn" onclick="sortCards('host')">Sort: Host</button>
     <button class="tbtn" onclick="sortCards('status')">Sort: Status</button>
   </div>
 </header>
 <div class="grid" id="grid">
-{''.join(cards) if cards else '<div class="empty">No screenshots captured.</div>'}
+{''.join(cards) if cards else '<div class="empty">No host answered.</div>'}
 </div>
 <script>
 let currentStatus = 'all';
@@ -215,5 +213,5 @@ function sortCards(by) {{
 </html>"""
 
     with open(report_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(page)
     return report_path

@@ -2,10 +2,10 @@
 # ╔══════════════════════════════════════════════════════════════════╗
 # ║   Tool      : Otaker — Subdomain Asset Visualizer               ║
 # ║   Category  : ORecon / Visual Intelligence                      ║
-# ║   Purpose   : Screenshots · HTML Report · ASN · Wayback · CVE  ║
+# ║   Purpose   : Screenshots · HTML Report · ASN · Wayback         ║
 # ║   Developer : khaled.s.haddad                                   ║
 # ║   Website   : owlsec.org                                        ║
-# ║   Version   : v1.0                                              ║
+# ║   Version   : 2.0.0                                             ║
 # ║   Year      : 2026                                              ║
 # ╚══════════════════════════════════════════════════════════════════╝
 

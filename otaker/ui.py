@@ -1,7 +1,7 @@
 
 
 from __future__ import annotations
-from .deps import sys
+from .deps import os, sys
 
 # ═══════════════════════════════════════════════════════════════════
 #   COLORS
@@ -22,12 +22,7 @@ class C:
     LBLUE   = "\033[38;5;39m"
     PINK    = "\033[38;5;213m"
 
+USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
 def c(text, *codes) -> str:
-    return "".join(codes) + str(text) + C.RESET
-
-def _tty() -> bool:
-    return hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
-
-def strip_ansi(s: str) -> str:
-    import re
-    return re.sub(r"\033\[[0-9;]*m", "", s)
+    return "".join(codes) + str(text) + C.RESET if USE_COLOR else str(text)

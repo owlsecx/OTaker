@@ -97,7 +97,7 @@ def show_help() -> None:
         ("1. HTTP Probe",       "Status, Server, Content-Type, X-Powered-By, cookies"),
         ("2. HTTPS Redirect",   "Detects forced HTTPS and redirect chains"),
         ("3. DNS Resolution",   "IPv4/IPv6 via socket"),
-        ("4. ASN / GeoIP",      "BGPView API — AS number, org, country"),
+        ("4. ASN / GeoIP",      "RIPEstat — AS number, org, country"),
         ("5. Tech Detection",   "Fingerprint via response headers & HTML"),
         ("6. CMS Detection",    "WordPress / Drupal / Joomla / Laravel etc."),
         ("7. Wayback Check",    "CDX API — first/last snapshot dates"),
@@ -140,7 +140,6 @@ def show_help() -> None:
         ("Page Timeout",   "Seconds to wait for browser page load"),
         ("Output Format",  "html / json / csv / all"),
         ("Output Path",    "Custom directory or press Enter for default"),
-        ("Probe Mode",     "https-first / http-first / both (default: both)"),
     ]
     for k, v in opts:
         kv(k, v, C.CYAN, C.WHITE)
@@ -150,15 +149,11 @@ def show_help() -> None:
     section_hdr("REQUIREMENTS")
     blank()
     line("System packages:")
-    line("  sudo apt install chromium chromium-driver python3-pip -y", C.DIM)
+    line("  Chromium or Google Chrome  (sudo apt install chromium)", C.DIM)
     blank()
     line("Python packages:")
-    line("  pip install requests pillow selenium", C.DIM)
+    line("  pip install requests pillow", C.DIM)
     blank()
-    line("Optional (improves tech detection):")
-    line("  pip install builtwith", C.DIM)
-    blank()
-
     # ── CLI MODE ─────────────────────────────────────────────────
     _bin = Path(sys.argv[0]).stem if getattr(sys, "frozen", False) else f"python3 {Path(sys.argv[0]).name}"
     section_hdr("CLI / NON-INTERACTIVE MODE")
@@ -170,6 +165,9 @@ def show_help() -> None:
     line(f"  {_bin} subs.txt", C.DIM)
     line(f"  {_bin} subs.txt 6 html /opt/recon/results", C.DIM)
     line(f"  {_bin} subs.txt 4 all", C.DIM)
+    line(f"  {_bin} subs.txt -o friday --baseline monday", C.DIM)
+    line(f"  {_bin} --compare monday friday", C.DIM)
+    line(f"  {_bin} --help    lists every option", C.DIM)
     blank()
 
     # ── TIPS ─────────────────────────────────────────────────────
@@ -182,7 +180,7 @@ def show_help() -> None:
         "Use a custom output path on a large drive for bulk scans.",
         "Combine with subfinder/amass for full subdomain enumeration.",
         "Wayback data helps identify forgotten or resurrected assets.",
-        "CMS detection aids in targeting known CVE patterns.",
+        "Compare two scans to see what changed since the last time.",
     ]
     for tip in tips:
         line(f"  •  {tip}", C.DIM + C.WHITE)
